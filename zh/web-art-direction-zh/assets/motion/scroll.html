@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Walk in</title>
+<link rel="stylesheet" href="base.css">
+<style>
+:root{--ground:#fff3d6;--ink:#4b1f1a}
+.walk{height:480svh}
+.view{position:sticky;top:0;height:100svh;overflow:hidden;background:var(--ground)}
+.view canvas{position:absolute;inset:0;width:100%;height:100%}
+.view h1{position:absolute;left:0;right:0;top:6svh;text-align:center;color:#fff3d6;font:400 clamp(44px,8vw,128px)/1 "Iowan Old Style",Palatino,Georgia,serif;letter-spacing:-.02em}
+.view h2{position:absolute;inset:0;display:grid;place-content:center;padding:6vw;font:400 clamp(48px,11vw,190px)/.95 "Iowan Old Style",Palatino,Georgia,serif;letter-spacing:-.03em;text-align:center;transform-origin:50% 58%}
+.after{padding:14vh 6vw 20vh;max-width:44em;margin:auto;font-size:21px}
+@media(prefers-reduced-motion:reduce){.walk,.view{height:auto}.view{position:relative;display:flex;flex-direction:column}.view h1{z-index:1}.view h2{order:1}.view canvas{position:relative;display:block;height:100svh}.view h2{position:static;padding:16vh 6vw 0}}
+</style></head><body>
+<main><section class="walk"><div class="view"><h2>Lunch is<br>in the<br>courtyard</h2><canvas aria-hidden="true"></canvas><h1>Come in</h1></div></section>
+<section class="after"><p>The tables are under the fig tree from noon until the bread runs out.</p></section></main>
+<script src="kit.js"></script>
+<script>
+const walk = document.querySelector('.walk'), view = document.querySelector('.view'), cv = view.querySelector('canvas'), g = cv.getContext('2d'), title = view.querySelector('h1'), arrival = view.querySelector('h2');
+const WALLS = ['#7c2b22', '#9c3b27', '#ba4f2c', '#d06a35', '#dd8a48', '#e7a963', '#efc684', '#f7dea9'];
+const cam = new Spring(0, 3.2, 1);                                                 // follows the scroll, only rounding off wheel notches
+let W, H, D;
+const progress = () => clamp(-walk.getBoundingClientRect().top / (walk.offsetHeight - innerHeight || 1), 0, 1);
+fit(cv, (w, h, d) => { [W, H, D] = [w, h, d]; cam.x = cam.to = progress(); wake(); });
+
+// One camera, one space. Each wall sits at its own depth and its size is lens / distance,
+// so nothing jumps between scenes: the end of one is already the start of the next.
+function wall(k, z) {
+  const s = 1 / z, ow = Math.min(W * 0.34, H * 0.36) * s, oh = H * 0.62 * s, cx = W / 2 + Math.sin(k * 1.3) * W * 0.05 * (s - 0.15), floor = H * 0.56 + H * 0.36 * s;
+  g.beginPath(); g.rect(0, 0, W, H); g.moveTo(cx - ow, floor + 2); g.lineTo(cx - ow, floor - oh + ow); g.arc(cx, floor - oh + ow, ow, Math.PI, 0); g.lineTo(cx + ow, floor + 2); g.closePath();
+  g.fillStyle = WALLS[k]; g.fill('evenodd');
+  const t = ow * 0.16, path = new Path2D(); path.moveTo(cx + ow, floor + 2); path.lineTo(cx + ow, floor - oh + ow); path.arc(cx, floor - oh + ow, ow, 0, Math.PI, true); path.lineTo(cx - ow, floor + 2);   // thickness of the wall, lit from inside
+  g.save(); g.clip(path); g.beginPath(); g.moveTo(cx + ow, floor + 2); g.lineTo(cx + ow, floor - oh + ow); g.arc(cx, floor - oh + ow, ow, 0, Math.PI, true); g.lineTo(cx - ow, floor + 2); g.lineTo(cx - ow + t, floor + 2); g.lineTo(cx - ow + t, floor - oh + ow + t * 0.6); g.arc(cx + t / 2, floor - oh + ow + t * 0.6, ow - t / 2, Math.PI, 0); g.lineTo(cx + ow, floor + 2); g.closePath(); g.fillStyle = WALLS[Math.min(k + 2, 7)]; g.fill('evenodd'); g.restore();
+}
+const wake = loop(view, (dt) => {
+  if (!W) return false;
+  cam.to = calm.matches ? 0.18 : progress(); const p = calm.matches ? 0.18 : cam.step(dt), z = p * 8.4;
+  g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, W, H);
+  for (let k = WALLS.length - 1; k >= 0; k--) { const far = 1 + k - z; if (far > 0.09) wall(k, far); }                 // far to near; walls behind the camera are gone
+  const near = clamp(1 - p * 9, 0, 1); title.style.opacity = calm.matches ? 1 : near; title.style.transform = calm.matches ? 'none' : `scale(${1 + (1 - near) * 0.5})`;
+  // The next headline is already out there, seen through every door. Arriving is only getting close to it, so no screen is ever empty.
+  arrival.style.transform = calm.matches ? 'none' : `scale(${1 / (9.4 - z)})`;
+  return !cam.still && !calm.matches;
+});
+addEventListener('scroll', wake, { passive: true });
+</script></body></html>

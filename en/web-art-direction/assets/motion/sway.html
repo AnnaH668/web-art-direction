@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sway</title>
+<link rel="stylesheet" href="base.css">
+<style>
+:root{--ground:#dfe6cf;--ink:#1f3a2a}
+h1{position:absolute;left:0;right:0;top:9svh;text-align:center;font:400 min(25vw,46svh)/1 "Iowan Old Style",Palatino,Georgia,serif;letter-spacing:-.03em}
+.stage>canvas{pointer-events:auto}
+.act{background:#f4f6e8;color:#1f3a2a}
+.note{color:#f4f6e8}.note :focus-visible{outline-color:#f4f6e8}
+</style></head><body>
+<main class="stage"><h1>Meadow</h1><canvas aria-hidden="true"></canvas>
+<div class="note"><button class="act">Send a gust</button></div></main>
+<script src="kit.js"></script>
+<script>
+const cv = document.querySelector('canvas'), g = cv.getContext('2d'), stage = document.querySelector('.stage');
+const TONES = ['#8fa56a', '#6f8f55', '#4f7546', '#356038', '#234a30'];
+let W, H, D, blades = [], gust = null;
+const rnd = ((s) => () => (s = (s * 16807) % 2147483647) / 2147483647)(7);
+
+fit(cv, (w, h, d) => {
+  [W, H, D] = [w, h, d];
+  blades = Array.from({ length: Math.round(clamp(w / 3.2, 170, 460)) }, () => {
+    const row = Math.floor(rnd() * 5);
+    return { x: rnd() * 1.06 - 0.03, row, len: (0.62 - row * 0.075) * (0.62 + rnd() * 0.5), w: 3 + row * 1.5 + rnd() * 2.5, lean: (rnd() - 0.5) * 0.5, seed: rnd() * 9,
+      bend: new Spring(0, 0.75 + rnd() * 0.55, 0.16 + rnd() * 0.08) };           // light things: slow and barely damped
+  }).sort((a, b) => a.row - b.row);
+  wake();
+});
+
+// Bend along the length: walk up the blade, turning a little more at each joint.
+// Rotating or skewing the whole blade is what makes foliage look like cardboard.
+function blade(b, bend) {
+  const n = 9, L = b.len * H / n, left = [], right = [];
+  let x = b.x * W, y = H + 6, a = -Math.PI / 2 + b.lean * 0.25;
+  for (let i = 0; i <= n; i++) {
+    const k = i / n, half = b.w * (1 - k ** 1.7) * 0.5, nx = -Math.sin(a) * half, ny = Math.cos(a) * half;
+    left.push([x + nx, y + ny]); right.unshift([x - nx, y - ny]);
+    a += (bend + b.lean * 0.5) * (0.25 + k * 1.5) / n; x += Math.cos(a) * L; y += Math.sin(a) * L;
+  }
+  g.fillStyle = TONES[b.row]; g.beginPath(); [...left, ...right].forEach((p, i) => (i ? g.lineTo(...p) : g.moveTo(...p))); g.fill();
+}
+
+const wake = loop(stage, (dt, t) => {
+  if (!W) return false;
+  g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, W, H);
+  if (gust && (gust.x += dt * 1.1) > 1.4) gust = null;
+  for (const b of blades) {
+    // The air is never quite still, and it crosses the field instead of moving it all at once.
+    const breeze = calm.matches ? 0 : 0.13 * Math.sin(t * 0.9 - b.x * 5 + b.seed * 0.3) + 0.05 * Math.sin(t * 2.3 + b.seed);
+    b.bend.to = clamp(breeze + (gust ? 1.5 * Math.exp(-(((b.x - gust.x) / 0.16) ** 2)) : 0), -1.7, 1.7);
+    blade(b, 1.9 * Math.tanh(b.bend.step(dt) / 1.9));                              // soft limit: a blade never folds over
+  }
+  return !calm.matches || !!gust;
+});
+follow(stage, (p) => {
+  for (const b of blades) {
+    const near = Math.exp(-(((b.x - p.x) / 0.09) ** 2)) * clamp((p.y - 0.15) * 3, 0, 1);
+    b.bend.v += clamp(p.vx, -3, 3) * near * 1.5;                                  // push with speed, not position
+  }
+  wake();
+});
+document.querySelector('button').onclick = () => { gust = { x: -0.4 }; wake(); };
+</script></body></html>

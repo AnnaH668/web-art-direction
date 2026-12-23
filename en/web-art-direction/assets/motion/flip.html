@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Turn over</title>
+<link rel="stylesheet" href="base.css">
+<style>
+:root{--ground:#efe9e1;--ink:#23201c}
+.stage{display:grid;grid-template:1fr auto/1fr;gap:20px;padding:clamp(16px,2.4vw,36px);height:auto;min-height:100svh}
+.wall{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(5,1fr);gap:clamp(4px,.6vw,9px);perspective:1500px}
+.wall button{border:0;padding:0;background:none;min-height:44px;position:relative;user-select:none;-webkit-user-select:none}
+.wall i{position:absolute;inset:0;display:grid;place-items:center;font:700 min(9vw,13svh)/1 "Avenir Next Condensed","Arial Narrow",Impact,sans-serif;background:var(--b);color:var(--f);will-change:transform}
+.note{position:static}.act{margin:0}
+@media(max-width:700px){.wall{grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(10,1fr)}.wall i{font-size:13vw}}
+</style></head><body>
+<main class="stage"><div class="wall" role="group" aria-label="Wall of tiles"></div><div class="note"><button class="act">Turn the whole wall</button></div></main>
+<script src="kit.js"></script>
+<script>
+const wall = document.querySelector('.wall');
+const PAIRS = [['#d8452e', '#f6d9c9'], ['#f2b632', '#3a2a10'], ['#1f5fa8', '#dbe8f5'], ['#f7f3ea', '#23201c'], ['#2f6b4f', '#dcebd8'], ['#efb9b0', '#7a1f1a']];
+const LAYOUT = ['TURN    ME      OVER    ', 'THE     OTHER   SIDE    '];
+const ink = (i, side) => PAIRS[(i * 7 + side * 3 + Math.floor(i / 8) * 2) % PAIRS.length];
+const tiles = Array.from({ length: 40 }, (_, i) => {
+  const b = document.createElement('button'), face = document.createElement('i'); b.append(face); wall.append(b);
+  return { b, face, i, side: 0, shown: -1, wait: 0, a: new Spring(0, 1.25, 0.62) };
+});
+function dress(t, side) {                                                          // only called while the tile is edge-on, so nobody sees the change
+  t.shown = side; const s = side & 1, [bg, fg] = ink(t.i, side), ch = LAYOUT[s][t.i - 8]?.trim() ?? '';
+  t.face.textContent = ch; t.face.style.setProperty('--b', bg); t.face.style.setProperty('--f', fg); t.b.setAttribute('aria-label', `Tile ${t.i + 1}${ch ? ', ' + ch : ''}`);
+}
+const wake = loop(wall, (dt) => {
+  let busy = false;
+  for (const t of tiles) {
+    if (t.wait > 0) { t.wait -= dt; busy = true; if (t.wait <= 0) t.a.to = t.side; continue; }
+    const a = t.a.step(dt), near = Math.round(a), side = Math.max(0, near); if (side !== t.shown) dress(t, side);
+    const off = a - near;                                                          // -.5 … .5 of a half turn: the face is always the near one, never mirrored
+    t.face.style.transform = t.a.still ? 'none' : `translateZ(${Math.sin(Math.abs(off) * Math.PI) * 60}px) rotateY(${off * 180}deg)`;
+    t.face.style.filter = t.a.still ? 'none' : `brightness(${1 - Math.abs(off) * 0.55})`;
+    t.b.style.zIndex = t.a.still ? 0 : 1; busy ||= !t.a.still;
+  }
+  return busy;
+});
+const turn = (t, wait = 0) => { t.side++; if (calm.matches || !wait) { t.wait = 0; t.a.to = t.side; } else t.wait = wait; };   // a new target mid-turn: the spring carries on from where it is
+wall.onclick = (e) => { const t = tiles.find((t) => t.b === e.target.closest('button')); if (t) { turn(t); wake(); } };
+document.querySelector('.act').onclick = () => { const cols = getComputedStyle(wall).gridTemplateColumns.split(' ').length; tiles.forEach((t) => turn(t, 0.01 + (t.i % cols + Math.floor(t.i / cols)) * 0.045)); wake(); };
+wall.addEventListener('keydown', (e) => {
+  const cols = getComputedStyle(wall).gridTemplateColumns.split(' ').length, d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[e.key], i = tiles.findIndex((t) => t.b === document.activeElement);
+  if (d && tiles[i + d]) { e.preventDefault(); tiles[i + d].b.focus(); }
+});
+wake();
+</script></body></html>

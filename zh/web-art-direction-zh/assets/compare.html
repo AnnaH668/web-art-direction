@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>三个方向</title>
+<!-- 复制到样张旁边，改下面的 DIRECTIONS。每个样张按 1440×900 显示。 -->
+<style>
+  :root { --bg: #e9e9e7; --ink: #1c1c1a; --font: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--bg); color: var(--ink); font: 16px/1.6 var(--font); padding: 32px; }
+  main { display: grid; gap: 32px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+  .frame { aspect-ratio: 1440 / 900; overflow: hidden; background: #fff; position: relative; }
+  iframe { border: 0; width: 1440px; height: 900px; transform-origin: 0 0; position: absolute; inset: 0 auto auto 0; }
+  h2 { font-size: 20px; margin-top: 16px; }
+  a { color: inherit; }
+  a:focus-visible { outline: 2px solid; outline-offset: 4px; }
+</style>
+<main></main>
+<script>
+  const DIRECTIONS = [
+    { file: 'a.html', name: 'A 名字', why: '为什么适合，一句话' },
+    { file: 'b.html', name: 'B 名字', why: '为什么适合，一句话' },
+    { file: 'c.html', name: 'C 名字', why: '为什么适合，一句话' },
+  ];
+  const main = document.querySelector('main');
+  for (const d of DIRECTIONS) {
+    const el = document.createElement('section');
+    const frame = Object.assign(document.createElement('div'), { className: 'frame' });
+    frame.append(Object.assign(document.createElement('iframe'), { src: d.file, title: d.name }));
+    const h = document.createElement('h2');
+    h.append(Object.assign(document.createElement('a'), { href: d.file, target: '_blank', textContent: d.name }));
+    el.append(frame, h, Object.assign(document.createElement('p'), { textContent: d.why }));
+    main.append(el);
+    new ResizeObserver(() => { frame.firstChild.style.transform = `scale(${frame.clientWidth / 1440})`; }).observe(frame);
+  }
+</script>
+</html>

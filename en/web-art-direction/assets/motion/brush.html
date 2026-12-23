@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Brush aside</title>
+<link rel="stylesheet" href="base.css">
+<style>
+:root{--ground:#d9d6cc;--ink:#2b1a10}
+h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+</style></head><body>
+<main class="stage"><h1>Early</h1><canvas aria-hidden="true"></canvas>
+<div class="note"><button class="act">Clear the window</button></div></main>
+<script src="kit.js"></script>
+<script>
+const cv = document.querySelector('canvas'), g = cv.getContext('2d'), stage = document.querySelector('.stage');
+const GW = 192, GH = 120, fog = new Float32Array(GW * GH).fill(1);
+const mask = Object.assign(document.createElement('canvas'), { width: GW, height: GH }), mg = mask.getContext('2d'), dots = mg.createImageData(GW, GH);
+let W, H, scene, misty, layer, clearing = 0;
+
+// Replace this with your photograph. The method needs the same picture twice: sharp, and soft and pale.
+function paint(c) {
+  const w = c.width, h = c.height, q = c.getContext('2d'), sky = q.createLinearGradient(0, 0, 0, h);
+  [[0, '#2f5d86'], [0.38, '#d98f6a'], [0.6, '#f6c36b'], [1, '#c4552e']].forEach((s) => sky.addColorStop(...s)); q.fillStyle = sky; q.fillRect(0, 0, w, h);
+  q.fillStyle = '#fff1c9'; q.beginPath(); q.arc(w * 0.68, h * 0.5, Math.min(w, h) * 0.17, 0, 7); q.fill();
+  for (let k = 0; k < 5; k++) { q.fillStyle = ['#b5654c', '#8c4a45', '#5f3a45', '#3a2b3d', '#1f1d2e'][k]; q.beginPath(); q.moveTo(0, h); for (let x = 0; x <= w; x += w / 160) { const u = x / w; q.lineTo(x, h * (0.56 + k * 0.085 - 0.05 * Math.sin(u * (4 + k) + k * 1.9) - 0.018 * Math.sin(u * (13 + k * 3) + k))); } q.lineTo(w, h); q.fill(); }
+  const s = Math.min(w * 0.3, h * 0.5); q.fillStyle = '#fff6df'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.font = `italic 400 ${s}px "Iowan Old Style",Palatino,Georgia,serif`; q.fillText('Early', w / 2, h * 0.4);
+}
+const sheet = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
+fit(cv, () => {
+  W = cv.width; H = cv.height; scene = sheet(W, H); paint(scene); layer = sheet(W, H); misty = sheet(W, H);
+  // Halve five times, then double five times: a soft blur in every browser. One big jump would leave squares.
+  let s = scene; const q = misty.getContext('2d'), half = [0.5, 0.25, 0.125, 0.0625, 0.03125];
+  for (const k of [...half, ...half.slice(0, 4).reverse()]) { const n = sheet(Math.ceil(W * k), Math.ceil(H * k)), c = n.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(s, 0, 0, n.width, n.height); s = n; }
+  q.imageSmoothingQuality = 'high'; q.drawImage(s, 0, 0, W, H);
+  q.fillStyle = 'rgba(226,226,220,.66)'; q.fillRect(0, 0, W, H); wake();
+});
+
+// Wipe along the whole segment since the last event. Dots at each event leave gaps when the hand is fast.
+function wipe(a, b, r) {
+  const ax = a.x * GW, ay = a.y * GH, dx = b.x * GW - ax, dy = b.y * GH - ay, len = dx * dx + dy * dy || 1, sx = (W / GW) / (H / GH);
+  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+    const k = clamp(((x - ax) * dx + (y - ay) * dy) / len, 0, 1), ex = (x - ax - dx * k) * sx, ey = y - ay - dy * k, f = Math.exp(-(((ex * ex + ey * ey) / (r * r)) ** 2));
+    const i = y * GW + x; fog[i] = Math.min(fog[i], 1 - f * 0.98);
+  }
+}
+const wake = loop(stage, (dt) => {
+  if (!W) return false;
+  let busy = false; clearing = Math.max(0, clearing - dt);
+  for (let i = 0; i < fog.length; i++) {
+    if (clearing > 0) fog[i] *= Math.exp(-dt * 3); else if (fog[i] < 1) fog[i] = Math.min(1, fog[i] + dt * (0.03 + 0.10 * fog[i]));   // clouds over again slowly, edges first
+    if (fog[i] < 1) busy = true; dots.data[i * 4 + 3] = fog[i] * 255;
+  }
+  mg.putImageData(dots, 0, 0);
+  const l = layer.getContext('2d'); l.globalCompositeOperation = 'copy'; l.drawImage(mask, 0, 0, W, H); l.globalCompositeOperation = 'source-in'; l.drawImage(misty, 0, 0);
+  g.drawImage(scene, 0, 0); g.drawImage(layer, 0, 0); return busy;
+});
+follow(stage, (p) => { wipe(p.from, p, W > H ? 13 : 9); wake(); });
+document.querySelector('button').onclick = () => { clearing = calm.matches ? 0 : 6; if (calm.matches) fog.fill(0.02); wake(); };
+// Leave one stroke on arrival, so the first screen shows what a hand can do.
+const hint = [[0.13, 0.36], [0.4, 0.4], [0.62, 0.37], [0.9, 0.43]].map(([x, y]) => ({ x, y }));
+const start = () => { if (!W) return requestAnimationFrame(start); hint.slice(1).forEach((b, i) => wipe(hint[i], b, 27)); wake(); }; start();
+</script></body></html>

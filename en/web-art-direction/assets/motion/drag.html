@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Drag along</title>
+<link rel="stylesheet" href="base.css">
+<style>
+:root{--ground:#16202b;--ink:#f0e9dc}
+.stage{display:flex;flex-direction:column;justify-content:center;gap:4svh}
+h1{padding:0 clamp(20px,4vw,60px);font:400 clamp(40px,6vw,92px)/1.05 "Iowan Old Style",Palatino,Georgia,serif;letter-spacing:-.02em}
+.rail{overflow-x:auto;scrollbar-width:none;cursor:grab;outline-offset:-6px}
+.rail::-webkit-scrollbar{display:none}
+.rail.held{cursor:grabbing;user-select:none}
+ul{display:flex;gap:clamp(12px,1.6vw,26px);width:max-content;list-style:none;padding:20px clamp(20px,4vw,60px);transform-origin:0 50%}
+li{width:min(66vw,46svh);aspect-ratio:1;position:relative;overflow:hidden;will-change:transform;box-shadow:0 18px 34px -16px #0009}
+li svg{position:absolute;inset:0;width:100%;height:100%}
+</style></head><body>
+<main class="stage"><h1>Flick through the crate</h1><div class="rail" tabindex="0" role="region" aria-label="Record sleeves, scroll sideways"><ul></ul></div></main>
+<script src="kit.js"></script>
+<script>
+const rail = document.querySelector('.rail'), list = document.querySelector('ul');
+const INK = [['#e4572e', '#f3d9b1'], ['#f0c808', '#1b3b6f'], ['#e8e1d3', '#c1272d'], ['#2a9d8f', '#f4e9cd'], ['#f4a7b9', '#4a1942'], ['#274690', '#f5b841'], ['#d9d2c5', '#20302b'], ['#7a1f3d', '#f2b5a0'], ['#a8c686', '#22333b'], ['#f26b38', '#2b1d3a']];
+const art = [
+  (b) => [0, 1, 2, 3, 4, 5].map((i) => `<circle cx="50" cy="50" r="${46 - i * 8}" fill="none" stroke="${b}" stroke-width="4"/>`).join(''),
+  (b) => Array.from({ length: 11 }, (_, i) => `<rect x="${i * 9.4}" y="${50 - 42 * Math.abs(Math.sin(i * 0.9 + 0.5))}" width="5.6" height="${84 * Math.abs(Math.sin(i * 0.9 + 0.5))}" fill="${b}"/>`).join(''),
+  (b) => `<path d="M0 100A100 100 0 0 1 100 0V100Z" fill="${b}"/><circle cx="24" cy="24" r="12" fill="${b}"/>`,
+  (b) => Array.from({ length: 9 }, (_, i) => `<path d="M-5 ${14 + i * 10}Q25 ${-2 + i * 10} 50 ${14 + i * 10}T105 ${14 + i * 10}" fill="none" stroke="${b}" stroke-width="3.4"/>`).join(''),
+  (b) => Array.from({ length: 16 }, (_, i) => `<path d="M50 50L${50 + 80 * Math.cos(i * 0.3927)} ${50 + 80 * Math.sin(i * 0.3927)}L${50 + 80 * Math.cos(i * 0.3927 + 0.19)} ${50 + 80 * Math.sin(i * 0.3927 + 0.19)}Z" fill="${b}"/>`).join(''),
+];
+list.innerHTML = INK.map(([a, b], i) => `<li style="background:${a}"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${art[i % 5](b)}</svg></li>`).join('');
+const items = [...list.children], lean = new Spring(0, 1.8, 0.55), over = new Spring(0, 1.7, 1);
+let v = 0, held = null, seenAt = rail.scrollLeft, pos = 0;
+const end = () => rail.scrollWidth - rail.clientWidth;
+
+// The rail is a real scroller, so touch, trackpad, wheel and arrow keys already work. Only the mouse needs help.
+rail.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse' || e.button) return; held = { x: e.clientX, t: e.timeStamp }; pos = rail.scrollLeft - over.x; v = 0; rail.setPointerCapture(e.pointerId); rail.classList.add('held'); wake(); });
+rail.addEventListener('pointermove', (e) => {
+  if (!held) return; const d = held.x - e.clientX, dt = Math.max(4, e.timeStamp - held.t) / 1000;
+  pos += d; v = v * 0.7 + (d / dt) * 0.3; held.x = e.clientX; held.t = e.timeStamp;
+  const past = pos < 0 ? pos : pos > end() ? pos - end() : 0; rail.scrollLeft = clamp(pos, 0, end());
+  over.x = over.to = -Math.sign(past) * 150 * (1 - Math.exp(-Math.abs(past) / 260)); over.v = 0; wake();   // past the end it gives, less and less
+});
+const drop = (e) => { if (!held) return; if (e.timeStamp - held.t > 90) v = 0; held = null; over.to = 0; pos = rail.scrollLeft; rail.classList.remove('held'); wake(); };   // paused before letting go: no throw
+rail.addEventListener('pointerup', drop); rail.addEventListener('pointercancel', drop);
+rail.addEventListener('wheel', () => { v = 0; }, { passive: true }); rail.addEventListener('scroll', () => wake(), { passive: true });
+const wake = loop(rail, (dt) => {
+  if (!held && Math.abs(v) > 4) { pos += v * dt; v *= Math.exp(-dt * 2.6); if (pos < 0 || pos > end()) { over.v = -v * 0.35; v = 0; pos = clamp(pos, 0, end()); } rail.scrollLeft = pos; } else if (!held) v = 0;
+  const speed = (rail.scrollLeft - seenAt) / dt; seenAt = rail.scrollLeft;
+  lean.to = calm.matches ? 0 : clamp(speed / 260, -9, 9); const a = lean.step(dt), o = over.step(dt);
+  list.style.transform = o ? `translateX(${o}px)` : 'none';
+  for (const li of items) li.style.transform = a ? `perspective(900px) rotateY(${a * 2}deg) rotateZ(${a * -0.16}deg)` : 'none';   // sleeves lean the way they are thrown
+  return !!held || v !== 0 || !lean.still || !over.still;
+});
+wake();
+</script></body></html>
